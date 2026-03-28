@@ -46,6 +46,7 @@ import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.result.UpdateResult;
 import com.mongodb.connection.ClusterConnectionMode;
 import com.sonyericsson.jenkins.plugins.bfa.Messages;
+import com.sonyericsson.jenkins.plugins.bfa.model.CauseCount;
 import com.sonyericsson.jenkins.plugins.bfa.model.FailureCause;
 import com.sonyericsson.jenkins.plugins.bfa.model.indication.FoundIndication;
 import com.sonyericsson.jenkins.plugins.bfa.statistics.FailureCauseStatistics;
@@ -58,11 +59,15 @@ import hudson.model.Run;
 import hudson.util.FormValidation;
 import hudson.util.Secret;
 
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.SimpleTimeZone;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -507,6 +512,9 @@ public class MongoDBKnowledgeBase extends KnowledgeBase {
         object.put("displayName", stat.getDisplayName());
         object.put("master", stat.getMaster());
         object.put("slaveHostName", stat.getSlaveHostName());
+        if (stat.getNodeLabels() != null && !stat.getNodeLabels().isEmpty()) {
+            object.put("nodeLabels", stat.getNodeLabels());
+        }
         object.put("startingTime", stat.getStartingTime());
         object.put("duration", stat.getDuration());
         object.put("timeZoneOffset", stat.getTimeZoneOffset());
@@ -662,6 +670,69 @@ public class MongoDBKnowledgeBase extends KnowledgeBase {
         getJacksonStatisticsCollection().getMongoCollection().deleteMany(searchObj);
     }
 
+    @Override
+    public List<CauseCount> getTopFailureCauses(String projectName, int days, int limit) {
+        try {
+            // Build cut-off date
+            Calendar cutOff = Calendar.getInstance();
+            cutOff.add(Calendar.DATE, -days);
+            Date since = cutOff.getTime();
+
+            // Match stage: filter by project and time window
+            DBObject match = new BasicDBObject("$match",
+                    new BasicDBObject("projectName", projectName)
+                            .append("startingTime", new BasicDBObject("$gte", since)));
+
+            // Unwind the failureCauses array
+            DBObject unwind = new BasicDBObject("$unwind", "$failureCauses");
+
+            // Group by cause id, sum occurrences
+            DBObject groupFields = new BasicDBObject("_id", "$failureCauses.failureCause.id")
+                    .append("count", new BasicDBObject("$sum", 1));
+            DBObject group = new BasicDBObject("$group", groupFields);
+
+            // Sort by count descending, then limit
+            DBObject sort = new BasicDBObject("$sort", new BasicDBObject("count", -1));
+            DBObject limitStage = new BasicDBObject("$limit", limit);
+
+            List<DBObject> pipeline = new ArrayList<DBObject>();
+            pipeline.add(match);
+            pipeline.add(unwind);
+            pipeline.add(group);
+            pipeline.add(sort);
+            pipeline.add(limitStage);
+
+            Iterable<DBObject> results = getJacksonStatisticsCollection()
+                    .getMongoCollection().aggregate(pipeline);
+
+            // Build a name lookup from the causes collection
+            Map<String, String> causeNames = new HashMap<String, String>();
+            try {
+                for (FailureCause fc : getCauses()) {
+                    causeNames.put(fc.getId(), fc.getName());
+                }
+            } catch (Exception ignored) {
+                // name lookup is best-effort; proceed with ids if unavailable
+            }
+
+            List<CauseCount> counts = new ArrayList<CauseCount>();
+            for (DBObject result : results) {
+                Object idObj = result.get("_id");
+                String causeId = idObj != null ? idObj.toString() : null;
+                if (causeId == null) {
+                    continue;
+                }
+                int count = ((Number) result.get("count")).intValue();
+                String name = causeNames.getOrDefault(causeId, causeId);
+                counts.add(new CauseCount(causeId, name, count));
+            }
+            return counts;
+        } catch (Exception e) {
+            logger.log(Level.WARNING, "Failed to query top failure causes", e);
+            return Collections.emptyList();
+        }
+    }
+
     /**
      * Adds the FailureCauses from the list to the DBObject.
      * @param object the DBObject to add to.
@@ -681,6 +752,9 @@ public class MongoDBKnowledgeBase extends KnowledgeBase {
                 failureCauseStatisticsObject.put("failureCause", failureCauseObject);
                 List<FoundIndication> foundIndicationList = failureCauseStatistics.getIndications();
                 addIndicationsToDBObject(failureCauseStatisticsObject, foundIndicationList);
+                if (failureCauseStatistics.getUserFeedback() != null) {
+                    failureCauseStatisticsObject.put("userFeedback", failureCauseStatistics.getUserFeedback());
+                }
                 failureCauseStatisticsObjects.add(failureCauseStatisticsObject);
             }
             object.put("failureCauses", failureCauseStatisticsObjects);

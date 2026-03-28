@@ -24,13 +24,16 @@
 
 package com.sonyericsson.jenkins.plugins.bfa;
 
+import com.sonyericsson.jenkins.plugins.bfa.model.FailureCauseTrendAction;
 import hudson.Extension;
 import hudson.model.Action;
 import hudson.model.Job;
 import jenkins.model.TransientActionFactory;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 
 /**
  * @author Robert Sandell &lt;robert.sandell@sonyericsson.com&gt;
@@ -46,10 +49,13 @@ public class TransientActionProvider extends TransientActionFactory<Job> {
 
     @Override
     public Collection<? extends Action> createFor(Job target) {
+        List<Action> actions = new ArrayList<Action>();
         if (PluginImpl.shouldScan(target)) {
-            return Collections.singleton(new TransientCauseManagement(target));
-        } else {
-            return Collections.emptyList();
+            actions.add(new TransientCauseManagement(target));
         }
+        if (PluginImpl.getInstance().getKnowledgeBase().isEnableStatistics()) {
+            actions.add(new FailureCauseTrendAction(target));
+        }
+        return actions;
     }
 }

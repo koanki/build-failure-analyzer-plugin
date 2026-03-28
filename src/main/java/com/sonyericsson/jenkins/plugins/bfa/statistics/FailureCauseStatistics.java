@@ -42,6 +42,7 @@ import java.util.List;
 public class FailureCauseStatistics {
     private String id;
     private List<FoundIndication> foundIndications;
+    private String userFeedback;
 
     /**
      * Getter for the id.
@@ -57,6 +58,22 @@ public class FailureCauseStatistics {
      */
     public List<FoundIndication> getIndications() {
         return foundIndications;
+    }
+
+    /**
+     * Getter for the user feedback string.
+     * @return the user feedback (e.g. "CORRECT", "INCORRECT", "UNKNOWN"), or null if not set.
+     */
+    public String getUserFeedback() {
+        return userFeedback;
+    }
+
+    /**
+     * Setter for the user feedback.
+     * @param feedback the feedback string to set.
+     */
+    public void setUserFeedback(String feedback) {
+        this.userFeedback = feedback;
     }
 
     /**

@@ -31,13 +31,16 @@ import com.sonyericsson.jenkins.plugins.bfa.utils.BfaUtils;
 
 import hudson.model.AbstractBuild;
 import hudson.model.Cause;
+import hudson.model.LabelAtom;
 import hudson.model.Node;
 import hudson.model.Result;
 import hudson.model.Run;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -126,11 +129,34 @@ public final class StatisticsLogger {
                 triggerCauses.add(o.getClass().getSimpleName());
             }
             String nodeName = "NoNodeInformation";
+            List<String> nodeLabels = null;
             if (build instanceof AbstractBuild) {
-                AbstractBuild abstractBuild = (AbstractBuild)build;
+                AbstractBuild abstractBuild = (AbstractBuild) build;
                 Node node = abstractBuild.getBuiltOn();
                 if (node != null) {
                     nodeName = node.getNodeName();
+                    Set<LabelAtom> assignedLabels = node.getAssignedLabels();
+                    if (assignedLabels != null && !assignedLabels.isEmpty()) {
+                        nodeLabels = new ArrayList<String>();
+                        for (LabelAtom label : assignedLabels) {
+                            nodeLabels.add(label.getName());
+                        }
+                    }
+                } else {
+                    // Agent removed from Jenkins; fall back to the stored name string
+                    String builtOnStr = abstractBuild.getBuiltOnStr();
+                    if (builtOnStr != null && !builtOnStr.isEmpty()) {
+                        nodeName = builtOnStr;
+                    }
+                }
+            } else if (build instanceof org.jenkinsci.plugins.workflow.job.WorkflowRun) {
+                org.jenkinsci.plugins.workflow.job.WorkflowRun workflowRun =
+                        (org.jenkinsci.plugins.workflow.job.WorkflowRun) build;
+                String builtOn = workflowRun.getCharacteristicEnvVars().get("NODE_NAME");
+                if (builtOn != null && !builtOn.isEmpty()) {
+                    nodeName = builtOn;
+                } else {
+                    nodeName = "master";
                 }
             }
             int timeZoneOffset = TimeZone.getDefault().getRawOffset();
@@ -146,6 +172,9 @@ public final class StatisticsLogger {
             List<String> causeIds = new LinkedList<String>();
             for (FoundFailureCause cause : causes) {
                 FailureCauseStatistics stats = new FailureCauseStatistics(cause.getId(), cause.getIndications());
+                if (cause.getUserFeedback() != null) {
+                    stats.setUserFeedback(cause.getUserFeedback().name());
+                }
                 failureCauseStatistics.add(stats);
                 causeIds.add(cause.getId());
             }
@@ -156,6 +185,7 @@ public final class StatisticsLogger {
             Statistics obj = new Statistics(projectName, buildNumber, displayName, startingTime, duration,
                                             triggerCauses, nodeName, master, timeZoneOffset, result, suc,
                                             failureCauseStatistics);
+            obj.setNodeLabels(nodeLabels);
 
             PluginImpl p = PluginImpl.getInstance();
             KnowledgeBase kb = p.getKnowledgeBase();
