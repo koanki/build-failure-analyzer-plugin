@@ -55,6 +55,8 @@ public class FoundFailureCause implements IFailureCauseMetricData {
 
     private List<FoundIndication> indications;
 
+    private UserFeedback userFeedback = UserFeedback.UNKNOWN;
+
     /**
      * Constructor used when converting old failureCauses to foundFailureCauses.
      *
@@ -116,6 +118,25 @@ public class FoundFailureCause implements IFailureCauseMetricData {
     @Exported
     public List<String> getCategories() {
         return categories;
+    }
+
+    /**
+     * Getter for the user feedback on this failure cause.
+     *
+     * @return the user feedback, defaults to UNKNOWN.
+     */
+    @Exported
+    public UserFeedback getUserFeedback() {
+        return userFeedback;
+    }
+
+    /**
+     * Setter for the user feedback.
+     *
+     * @param feedback the feedback to set; null is treated as UNKNOWN.
+     */
+    public void setUserFeedback(UserFeedback feedback) {
+        this.userFeedback = (feedback != null) ? feedback : UserFeedback.UNKNOWN;
     }
 
     /**

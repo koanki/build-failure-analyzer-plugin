@@ -32,10 +32,12 @@ import hudson.matrix.MatrixRun;
 import hudson.model.BuildBadgeAction;
 import hudson.model.Run;
 import jenkins.model.Jenkins;
+import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.StaplerRequest;
 import org.kohsuke.stapler.StaplerResponse;
 import org.kohsuke.stapler.export.Exported;
 import org.kohsuke.stapler.export.ExportedBean;
+import org.kohsuke.stapler.verb.POST;
 
 import java.io.IOException;
 import java.util.Comparator;
@@ -180,6 +182,53 @@ public class FailureCauseBuildAction implements BuildBadgeAction {
      */
     public void doIndex(StaplerRequest req, StaplerResponse resp) throws IOException {
         resp.sendRedirect2("../../failure-cause-management");
+    }
+
+    /**
+     * REST endpoint to submit user feedback for a detected failure cause.
+     * Accessible at: &lt;build-url&gt;/bfa/submitFeedback
+     *
+     * @param causeId  the id of the {@link FoundFailureCause} to give feedback on.
+     * @param feedback the string representation of {@link UserFeedback} (CORRECT, INCORRECT, UNKNOWN).
+     * @param req      the Stapler request.
+     * @param resp     the Stapler response.
+     * @throws IOException if the response cannot be written.
+     */
+    @POST
+    public void doSubmitFeedback(@QueryParameter String causeId,
+                                 @QueryParameter String feedback,
+                                 StaplerRequest req,
+                                 StaplerResponse resp) throws IOException {
+        Jenkins.getInstance().checkPermission(Jenkins.READ);
+
+        UserFeedback userFeedback;
+        try {
+            userFeedback = UserFeedback.valueOf(feedback.toUpperCase());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            resp.sendError(400, "Invalid feedback value: " + feedback);
+            return;
+        }
+
+        boolean found = false;
+        for (FoundFailureCause cause : foundFailureCauses) {
+            if (cause.getId() != null && cause.getId().equals(causeId)) {
+                cause.setUserFeedback(userFeedback);
+                found = true;
+                break;
+            }
+        }
+
+        if (!found) {
+            resp.sendError(404, "No FoundFailureCause with id: " + causeId);
+            return;
+        }
+
+        if (build != null) {
+            build.save();
+        }
+
+        String referer = req.getHeader("Referer");
+        resp.sendRedirect2(referer != null ? referer : "../../");
     }
 
     /**

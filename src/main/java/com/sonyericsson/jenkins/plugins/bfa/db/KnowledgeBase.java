@@ -24,6 +24,7 @@
 
 package com.sonyericsson.jenkins.plugins.bfa.db;
 
+import com.sonyericsson.jenkins.plugins.bfa.model.CauseCount;
 import com.sonyericsson.jenkins.plugins.bfa.model.FailureCause;
 import com.sonyericsson.jenkins.plugins.bfa.statistics.Statistics;
 import hudson.ExtensionList;
@@ -248,6 +249,20 @@ public abstract class KnowledgeBase implements Describable<KnowledgeBase>, Seria
     }
 
 
+
+    /**
+     * Returns the top N most frequent failure causes for a given project over the last {@code days} days,
+     * ordered by occurrence count descending.
+     * Implementations that do not support statistics may return an empty list.
+     *
+     * @param projectName the full project name to filter by.
+     * @param days        the number of past days to include.
+     * @param limit       the maximum number of results to return.
+     * @return list of {@link CauseCount}, never null.
+     */
+    public List<CauseCount> getTopFailureCauses(String projectName, int days, int limit) {
+        return java.util.Collections.emptyList();
+    }
 
     /**
      * Descriptor for {@link KnowledgeBase}s.

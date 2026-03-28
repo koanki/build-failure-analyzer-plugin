@@ -47,6 +47,7 @@ public class Statistics {
     private List<String> triggerCauses;
     private String slave;
     private String master;
+    private List<String> nodeLabels;
     private int timeZoneOffset;
     private String result;
     private UpstreamCause upstreamCause;
@@ -109,6 +110,22 @@ public class Statistics {
      */
     public String getSlaveHostName() {
         return slave;
+    }
+
+    /**
+     * Getter for the node labels.
+     * @return the list of labels assigned to the node, or null if not available.
+     */
+    public List<String> getNodeLabels() {
+        return nodeLabels;
+    }
+
+    /**
+     * Setter for node labels, populated by StatisticsLogger after construction.
+     * @param nodeLabels the list of label strings.
+     */
+    void setNodeLabels(List<String> nodeLabels) {
+        this.nodeLabels = nodeLabels;
     }
 
      /**
